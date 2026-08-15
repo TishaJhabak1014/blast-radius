@@ -35,6 +35,7 @@
     <nav class="view-toggle" role="tablist" aria-label="View">
       <button class="view-btn active" data-view="cves" role="tab" aria-selected="true">CVE feed</button>
       <button class="view-btn" data-view="path" role="tab" aria-selected="false">Path finder</button>
+      <button class="view-btn" data-view="report" role="tab" aria-selected="false">Report CVE</button>
     </nav>
   </header>
 
@@ -61,13 +62,41 @@
         <p class="panel-hint">Find the shortest dependency chain between any two packages.</p>
         <div class="path-form">
           <label class="field-label" for="path-from">From</label>
-          <input id="path-from" type="text" placeholder="e.g. checkout-api" autocomplete="off" />
+          <input id="path-from" type="text" placeholder="e.g. checkout-api" autocomplete="off" list="package-options" />
           <label class="field-label" for="path-to">To</label>
-          <input id="path-to" type="text" placeholder="e.g. minimist-lite" autocomplete="off" />
+          <input id="path-to" type="text" placeholder="e.g. minimist-lite" autocomplete="off" list="package-options" />
           <button id="path-submit" class="btn-primary">Find shortest path</button>
         </div>
         <div id="path-result" class="path-result"></div>
       </section>
+
+      <section id="view-report" class="view-pane hidden">
+        <h2 class="panel-heading">Report a vulnerability</h2>
+        <p class="panel-hint">Attach a new CVE to an existing package — the graph, CVE feed, and blast radius all update immediately.</p>
+        <div class="path-form">
+          <label class="field-label" for="report-package">Package</label>
+          <input id="report-package" type="text" placeholder="e.g. lodash-utils" autocomplete="off" list="package-options" />
+
+          <label class="field-label" for="report-cve-id">CVE ID</label>
+          <input id="report-cve-id" type="text" placeholder="e.g. CVE-2026-00042" autocomplete="off" />
+
+          <label class="field-label" for="report-severity">Severity</label>
+          <select id="report-severity">
+            <option value="CRITICAL">Critical</option>
+            <option value="HIGH">High</option>
+            <option value="MEDIUM" selected>Medium</option>
+            <option value="LOW">Low</option>
+          </select>
+
+          <label class="field-label" for="report-description">Description</label>
+          <textarea id="report-description" rows="3" placeholder="What does this vulnerability allow?"></textarea>
+
+          <button id="report-submit" class="btn-primary">Add vulnerability</button>
+        </div>
+        <div id="report-result" class="path-result"></div>
+      </section>
+
+      <datalist id="package-options"></datalist>
 
     </aside>
 

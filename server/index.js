@@ -71,6 +71,33 @@ app.get('/api/graph', withDb(async (req, res) => {
   res.json(await queries.graphSnapshot());
 }));
 
+// Attaches a new CVE to an existing package — the one write path in the
+// app, kept intentionally small (see README: "do I need a form for this?").
+app.post('/api/cves', withDb(async (req, res) => {
+  const { cveId, severity, description, packageName } = req.body || {};
+  if (!cveId || !severity || !description || !packageName) {
+    return res.status(400).json({ error: 'missing_fields', message: 'Package, CVE ID, severity, and description are all required.' });
+  }
+  const allowedSeverities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+  if (!allowedSeverities.includes(severity)) {
+    return res.status(400).json({ error: 'invalid_severity', message: 'Severity must be CRITICAL, HIGH, MEDIUM, or LOW.' });
+  }
+  try {
+    const result = await queries.createVulnerability({
+      cveId: cveId.trim(),
+      severity,
+      description: description.trim(),
+      packageName: packageName.trim(),
+    });
+    res.status(201).json(result);
+  } catch (err) {
+    if (err.code === 'cve_exists' || err.code === 'package_not_found') {
+      return res.status(400).json({ error: err.code, message: err.message });
+    }
+    throw err;
+  }
+}));
+
 app.get('/api/cves/:id/paths', withDb(async (req, res) => {
   const { exposed, vulnerable } = req.query;
   if (!exposed || !vulnerable) return res.status(400).json({ error: 'exposed and vulnerable are required' });

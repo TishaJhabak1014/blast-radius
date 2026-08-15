@@ -83,9 +83,21 @@ async function loadGraph() {
       state.graph = new ForceGraph(canvasContainer, { onNodeClick: selectPackage });
     }
     state.graph.setData(nodes, edges);
+    populatePackageOptions();
   } catch (err) {
     if (err.message !== 'database_unreachable') console.error(err);
   }
+}
+
+// Fills the shared <datalist> used by the path finder's From/To fields and
+// the report form's Package field, so typing gets suggestions instead of
+// requiring exact recall of package names.
+function populatePackageOptions() {
+  const datalist = el('package-options');
+  if (!datalist) return;
+  const names = new Set();
+  state.allEdges.forEach((e) => { names.add(e.source); names.add(e.target); });
+  datalist.innerHTML = [...names].sort().map((n) => `<option value="${escapeAttr(n)}"></option>`).join('');
 }
 
 // Highlights the propagation path for a blast-radius result: a signal
@@ -288,8 +300,9 @@ function setupViewToggle() {
       btn.classList.add('active');
       btn.setAttribute('aria-selected', 'true');
       const view = btn.dataset.view;
-      el('view-cves').classList.toggle('hidden', view !== 'cves');
-      el('view-path').classList.toggle('hidden', view !== 'path');
+      document.querySelectorAll('.view-pane').forEach((pane) => {
+        pane.classList.toggle('hidden', pane.id !== `view-${view}`);
+      });
     });
   });
 }
@@ -326,6 +339,58 @@ function setupPathFinder() {
 }
 
 // ---------------------------------------------------------------------
+// Report a vulnerability (the one write path in the app)
+// ---------------------------------------------------------------------
+function setupReportForm() {
+  el('report-submit').addEventListener('click', async () => {
+    const packageName = el('report-package').value.trim();
+    const cveId = el('report-cve-id').value.trim();
+    const severity = el('report-severity').value;
+    const description = el('report-description').value.trim();
+    const resultEl = el('report-result');
+    const submitBtn = el('report-submit');
+
+    if (!packageName || !cveId || !description) {
+      resultEl.innerHTML = '<p class="path-error">Fill in package, CVE ID, and description.</p>';
+      return;
+    }
+
+    submitBtn.disabled = true;
+    resultEl.innerHTML = '<p class="path-empty">Writing to CognoDB…</p>';
+
+    try {
+      const res = await fetch('/api/cves', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ packageName, cveId, severity, description }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Could not add the vulnerability.');
+
+      el('report-package').value = '';
+      el('report-cve-id').value = '';
+      el('report-description').value = '';
+      resultEl.innerHTML = `<p class="path-empty">Added ${escapeHtml(cveId)}. Recomputing blast radius…</p>`;
+
+      await loadGraph();
+      await loadCveFeed();
+
+      // Jump to the CVE feed and select the new entry so the updated
+      // blast radius is visible immediately — the point of this form.
+      document.querySelector('.view-btn[data-view="cves"]').click();
+      const newRow = [...document.querySelectorAll('.cve-row')]
+        .find((row) => row.querySelector('.cve-id').textContent === cveId);
+      if (newRow) selectCve(cveId, newRow);
+      resultEl.innerHTML = '';
+    } catch (err) {
+      resultEl.innerHTML = `<p class="path-error">${escapeHtml(err.message)}</p>`;
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+}
+
+// ---------------------------------------------------------------------
 // Utils
 // ---------------------------------------------------------------------
 function escapeHtml(str) {
@@ -342,6 +407,7 @@ function escapeAttr(str) { return escapeHtml(str).replace(/"/g, '&quot;'); }
   setupSearch();
   setupViewToggle();
   setupPathFinder();
+  setupReportForm();
   const healthy = await checkHealth();
   await loadGraph();
   if (healthy) await loadCveFeed();

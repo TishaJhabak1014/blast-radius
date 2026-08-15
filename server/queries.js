@@ -175,6 +175,34 @@ function toNumber(v) {
   return typeof v === 'object' && 'toNumber' in v ? v.toNumber() : Number(v);
 }
 
+// Attaches a new CVE to an existing package. Validates the package exists
+// and the CVE id isn't already in use before writing, so the form gets a
+// clear error instead of a raw Cypher failure. Still fully parameterised.
+async function createVulnerability({ cveId, severity, description, packageName }) {
+  const existing = await runQuery('MATCH (c:CVE {id: $cveId}) RETURN c', { cveId });
+  if (existing.length > 0) {
+    const err = new Error(`CVE ${cveId} already exists.`);
+    err.code = 'cve_exists';
+    throw err;
+  }
+
+  const pkg = await runQuery('MATCH (p:Package {name: $packageName}) RETURN p', { packageName });
+  if (pkg.length === 0) {
+    const err = new Error(`No package named "${packageName}" exists in the graph.`);
+    err.code = 'package_not_found';
+    throw err;
+  }
+
+  await runQuery(
+    `MATCH (p:Package {name: $packageName})
+     CREATE (c:CVE {id: $cveId, severity: $severity, description: $description})
+     CREATE (p)-[:HAS_VULNERABILITY]->(c)`,
+    { packageName, cveId, severity, description }
+  );
+
+  return { cveId, packageName };
+}
+
 module.exports = {
   searchPackages,
   cveExposureSummary,
@@ -183,4 +211,5 @@ module.exports = {
   packageDetail,
   shortestPathBetween,
   graphSnapshot,
+  createVulnerability,
 };
