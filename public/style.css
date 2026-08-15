@@ -57,6 +57,13 @@ button, input {
   outline-offset: 2px;
 }
 
+/* Generic hidden utility — used across many elements via classList.add('hidden').
+   Previously only defined per-component, which left some elements (like
+   #detail-empty) visible underneath their replacement content. */
+.hidden { display: none !important; }
+
+canvas { display: block; }
+
 code {
   font-family: var(--font-mono);
   background: var(--surface-raised);
@@ -183,7 +190,7 @@ code {
 }
 .panel-left { border-right: 1px solid var(--border); background: var(--surface); }
 .panel-right { border-left: 1px solid var(--border); background: var(--surface); }
-.panel-graph { padding: 0; display: flex; flex-direction: column; background: var(--bg); }
+.panel-graph { padding: 0; display: flex; flex-direction: column; background: var(--bg); overflow: hidden; }
 
 .panel-heading {
   font-family: var(--font-display);
@@ -300,7 +307,7 @@ code {
 .dot-medium { background: var(--sev-medium); }
 .dot-clean { background: var(--sev-none); }
 
-.graph-canvas { flex: 1; min-height: 0; }
+.graph-canvas { flex: 1; min-height: 0; overflow: hidden; position: relative; }
 .graph-empty {
   flex: 1;
   display: flex;
