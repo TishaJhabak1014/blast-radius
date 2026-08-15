@@ -2,11 +2,9 @@
 // drives a vis-network graph plus the two side panels.
 
 const state = {
-  network: null,
-  allEdges: [],       // {source, target}
-  vulnerable: {},      // name -> severity
-  nodesDataSet: null,
-  edgesDataSet: null,
+  graph: null,          // ForceGraph instance
+  allEdges: [],          // {source, target}
+  vulnerable: {},         // name -> severity
   selectedCve: null,
   dbReady: true,
 };
@@ -57,7 +55,7 @@ function severityColor(sev) {
 }
 
 async function loadGraph() {
-  const canvas = el('graph-canvas');
+  const canvasContainer = el('graph-canvas');
   const empty = el('graph-empty');
   try {
     const { edges, vulnerable } = await api('/api/graph');
@@ -76,42 +74,15 @@ async function loadGraph() {
     const nodes = [...nodeNames].map((name) => ({
       id: name,
       label: name,
-      shape: 'dot',
-      size: vulnerable[name] ? 12 : 8,
-      color: {
-        background: vulnerable[name] ? severityColor(vulnerable[name]) : '#2A3441',
-        border: vulnerable[name] ? severityColor(vulnerable[name]) : '#3D4756',
-      },
-      font: { color: '#8B97A8', size: 11, face: 'IBM Plex Mono' },
+      r: vulnerable[name] ? 10 : 6,
+      color: vulnerable[name] ? severityColor(vulnerable[name]) : '#2A3441',
+      border: vulnerable[name] ? severityColor(vulnerable[name]) : '#3D4756',
     }));
 
-    const edgeItems = edges.map((e, i) => ({
-      id: `e${i}`,
-      from: e.source,
-      to: e.target,
-      arrows: 'to',
-      color: { color: '#28323F', highlight: '#57C7D4' },
-      width: 1,
-      smooth: { type: 'continuous' },
-    }));
-
-    state.nodesDataSet = new vis.DataSet(nodes);
-    state.edgesDataSet = new vis.DataSet(edgeItems);
-
-    state.network = new vis.Network(canvas, { nodes: state.nodesDataSet, edges: state.edgesDataSet }, {
-      autoResize: true,
-      interaction: { hover: true, tooltipDelay: 120 },
-      physics: {
-        solver: 'forceAtlas2Based',
-        forceAtlas2Based: { gravitationalConstant: -50, springLength: 90, springConstant: 0.06 },
-        stabilization: { iterations: 120 },
-      },
-      layout: { improvedLayout: true },
-    });
-
-    state.network.on('click', (params) => {
-      if (params.nodes.length > 0) selectPackage(params.nodes[0]);
-    });
+    if (!state.graph) {
+      state.graph = new ForceGraph(canvasContainer, { onNodeClick: selectPackage });
+    }
+    state.graph.setData(nodes, edges);
   } catch (err) {
     if (err.message !== 'database_unreachable') console.error(err);
   }
@@ -121,49 +92,14 @@ async function loadGraph() {
 // travelling outward from the vulnerable package, ring by ring (hop 1,
 // then hop 2, etc.) — the tool's signature moment.
 function pulsePropagation(vulnerableName, exposedByHop) {
-  if (!state.edgesDataSet) return;
-
-  // Reset all edges to default first.
-  state.edgesDataSet.forEach((e) => {
-    state.edgesDataSet.update({ id: e.id, color: { color: '#28323F', highlight: '#57C7D4' }, width: 1 });
-  });
-
+  if (!state.graph) return;
   const maxHop = Math.max(0, ...exposedByHop.map((e) => e.hops));
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  exposedByHop.forEach(({ name, hops }) => {
-    const delay = reduceMotion ? 0 : hops * 220;
-    setTimeout(() => {
-      // Highlight the shortest edge chain between this exposed package and
-      // the vulnerable one by matching edges along adjacency (best-effort
-      // visual cue — exact path is shown in the detail panel by name).
-      highlightNodeGlow(name, hops, maxHop);
-    }, delay);
-  });
-
-  setTimeout(() => highlightNodeGlow(vulnerableName, 0, maxHop), 0);
-}
-
-function highlightNodeGlow(name, hops, maxHop) {
-  if (!state.nodesDataSet || !state.nodesDataSet.get(name)) return;
-  const intensity = 1 - (hops / (maxHop + 1)) * 0.5;
-  state.nodesDataSet.update({
-    id: name,
-    color: { background: '#F2A93B', border: '#F2A93B' },
-    size: 14 - hops,
-  });
-  // fade back after a beat so the ring effect reads as a pulse
-  setTimeout(() => {
-    const isVuln = !!state.vulnerable[name];
-    state.nodesDataSet.update({
-      id: name,
-      color: {
-        background: isVuln ? severityColor(state.vulnerable[name]) : '#2A3441',
-        border: isVuln ? severityColor(state.vulnerable[name]) : '#3D4756',
-      },
-      size: isVuln ? 12 : 8,
-    });
-  }, 900);
+  const sequence = [{ id: vulnerableName, delayMs: 0 }].concat(
+    exposedByHop.map((e) => ({ id: e.name, delayMs: e.hops * 220 }))
+  );
+  state.graph.pulse(sequence);
+  state.graph.focus(vulnerableName, 1.1);
+  void maxHop; // reserved for future use (e.g. legend depth indicator)
 }
 
 // ---------------------------------------------------------------------
@@ -262,10 +198,7 @@ async function selectPackage(name) {
   try {
     const pkg = await api(`/api/packages/${encodeURIComponent(name)}`);
     renderPackageDetail(pkg);
-    if (state.network) {
-      state.network.focus(name, { scale: 1.3, animation: { duration: 400 } });
-      state.network.selectNodes([name]);
-    }
+    if (state.graph) state.graph.focus(name, 1.6);
   } catch (err) {
     if (err.message !== 'database_unreachable') {
       detailContent.innerHTML = `<p class="path-error">${err.message}</p>`;
@@ -379,8 +312,9 @@ function setupPathFinder() {
           ${data.chain.map((n, i) => `<span class="path-chain-node">${escapeHtml(n)}</span>${i < data.chain.length - 1 ? '<span class="path-chain-arrow">→</span>' : ''}`).join('')}
         </div>
       `;
-      if (state.network) {
-        data.chain.forEach((n, i) => setTimeout(() => highlightNodeGlow(n, i, data.chain.length), i * 180));
+      if (state.graph) {
+        state.graph.pulse(data.chain.map((n, i) => ({ id: n, delayMs: i * 180, color: '#57C7D4' })));
+        state.graph.focus(data.chain[0], 1.1);
       }
     } catch (err) {
       if (err.message === 'database_unreachable') return;
