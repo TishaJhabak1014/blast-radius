@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Blast Radius — Dependency &amp; Vulnerability Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/vis-network.min.js"></script>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+  <div id="db-banner" class="db-banner hidden" role="alert">
+    <span class="db-banner-dot"></span>
+    <span id="db-banner-text">Can't reach CognoDB — check your connection details.</span>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="2.4" fill="currentColor"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.55"/><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.25"/></svg>
+      </span>
+      <div class="brand-text">
+        <span class="brand-title">Blast&nbsp;Radius</span>
+        <span class="brand-sub">dependency &amp; vulnerability explorer</span>
+      </div>
+    </div>
+
+    <div class="search-wrap">
+      <input id="search-input" type="text" placeholder="Search a package…" autocomplete="off" aria-label="Search packages" />
+      <div id="search-results" class="search-results hidden"></div>
+    </div>
+
+    <nav class="view-toggle" role="tablist" aria-label="View">
+      <button class="view-btn active" data-view="cves" role="tab" aria-selected="true">CVE feed</button>
+      <button class="view-btn" data-view="path" role="tab" aria-selected="false">Path finder</button>
+    </nav>
+  </header>
+
+  <main class="layout">
+
+    <!-- LEFT: CVE feed / Path finder -->
+    <aside class="panel panel-left">
+
+      <section id="view-cves" class="view-pane">
+        <h2 class="panel-heading">Known vulnerabilities</h2>
+        <p class="panel-hint">Select one to trace how far it reaches through the dependency graph.</p>
+        <div id="cve-list" class="cve-list">
+          <div class="skeleton-list" data-skeleton>
+            <div class="skeleton-row"></div>
+            <div class="skeleton-row"></div>
+            <div class="skeleton-row"></div>
+            <div class="skeleton-row"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-path" class="view-pane hidden">
+        <h2 class="panel-heading">Shortest path finder</h2>
+        <p class="panel-hint">Find the shortest dependency chain between any two packages.</p>
+        <div class="path-form">
+          <label class="field-label" for="path-from">From</label>
+          <input id="path-from" type="text" placeholder="e.g. checkout-api" autocomplete="off" />
+          <label class="field-label" for="path-to">To</label>
+          <input id="path-to" type="text" placeholder="e.g. minimist-lite" autocomplete="off" />
+          <button id="path-submit" class="btn-primary">Find shortest path</button>
+        </div>
+        <div id="path-result" class="path-result"></div>
+      </section>
+
+    </aside>
+
+    <!-- CENTER: graph canvas -->
+    <section class="panel panel-graph">
+      <div class="graph-toolbar">
+        <div id="graph-title" class="graph-title">Full dependency graph</div>
+        <div class="legend">
+          <span class="legend-item"><i class="dot dot-critical"></i>Critical</span>
+          <span class="legend-item"><i class="dot dot-high"></i>High</span>
+          <span class="legend-item"><i class="dot dot-medium"></i>Medium</span>
+          <span class="legend-item"><i class="dot dot-clean"></i>No known CVE</span>
+        </div>
+      </div>
+      <div id="graph-canvas" class="graph-canvas" aria-label="Dependency graph visualization"></div>
+      <div id="graph-empty" class="graph-empty hidden">
+        <p>No graph data yet.</p>
+        <p class="graph-empty-sub">Run <code>npm run seed</code> against your CognoDB instance, then reload.</p>
+      </div>
+    </section>
+
+    <!-- RIGHT: detail panel -->
+    <aside class="panel panel-right">
+      <div id="detail-empty" class="detail-empty">
+        <p>Select a CVE from the feed, a node in the graph, or a search result to see details here.</p>
+      </div>
+      <div id="detail-content" class="detail-content hidden"></div>
+    </aside>
+
+  </main>
+
+  <template id="tpl-cve-row">
+    <button class="cve-row">
+      <span class="cve-severity"></span>
+      <span class="cve-body">
+        <span class="cve-id"></span>
+        <span class="cve-pkg"></span>
+      </span>
+      <span class="cve-count"></span>
+    </button>
+  </template>
+
+  <script src="/app.js"></script>
+</body>
+</html>
