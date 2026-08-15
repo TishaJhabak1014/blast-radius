@@ -290,32 +290,32 @@ Being upfront about the corners cut for a 48-hour scope:
 - **`graph.js`'s physics and rendering are one class.** Splitting simulation
   from rendering would make it easier to unit-test the layout math
   independently of canvas drawing.
-
 ## Screenshots
-
-<!-- _Add screenshots of the CVE feed, the graph view mid-pulse, and the package
-detail panel here before submitting._ -->
 
 - CVE feed — showing the default landing view, severity dots and exposed counts visible
 
-![CVE Feed](docs\screenshots\CVEfeed.png)
+![CVE Feed](./docs/screenshots/CVEfeed.png)
 
 - Blast radius mid-pulse — showing a CVE selected, graph showing the amber propagation, right panel showing the hop-by-hop exposed list with owning teams
 
-![Blast radius mid-pulse](docs\screenshots\Blastradiusmid-pulse.png)
+![Blast radius mid-pulse](./docs/screenshots/Blastradiusmid-pulse.png)
 
 - Package detail panel — from clicking a node or searching, showing deps/dependents/CVEs
 
-![PackageDetailPanel](docs\screenshots\PackageDetailPanel.png)
+![Package Detail Panel](./docs/screenshots/PackageDetailPanel.png)
 
 - Path finder result — showing a shortest-path chain rendered
 
-![PathFinderResult](docs\screenshots\PathFinderResult.png)
+![Path Finder Result](./docs/screenshots/PathfinderResult.png)
 
-- Report CVE — showing the write path and your error handling during adding a new CVE landing
+- Report CVE — showing the write path and error handling during adding a new CVE
 
-![alt text](docs\screenshots\ReportCVE1.png)
-![alt text](docs\screenshots\ReportCVE2.png)
-![alt text](docs\screenshots\CVE1.png)
-![alt text](docs\screenshots\CVE2.png)
-![alt text](docs\screenshots\CVE3.png)
+![Report CVE 1](./docs/screenshots/ReportCVE1.png)
+
+![Report CVE 2](./docs/screenshots/ReportCVE2.png)
+
+![CVE 1](./docs/screenshots/CVE1.png)
+
+![CVE 2](./docs/screenshots/CVE2.png)
+
+![CVE 3](./docs/screenshots/CVE3.png)
