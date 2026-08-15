@@ -7,6 +7,9 @@ time pressure: *"every service that ships this vulnerable package, directly or
 transitively, and who owns each one."* Blast Radius turns that into a two-click
 lookup instead of a spreadsheet exercise.
 
+**Live demo:** _add your hosted URL here_
+**Screen recording:** _add your recording link here_
+
 ---
 
 ## Why a graph database?
@@ -41,14 +44,17 @@ not the other way around.
 
 ## Data model
 
+```mermaid
+graph LR
+    Team["Team<br/>name"] -->|OWNS| Package
+    Package["Package<br/>name · version · ecosystem"] -->|"DEPENDS_ON *1..6<br/>range"| Package
+    Package -->|HAS_VULNERABILITY| CVE["CVE<br/>id · severity · description"]
 ```
-                                   OWNS
-                    (:Team) ───────────────────► (:Package)
-                                                       │
-                                                       │ DEPENDS_ON *1..6
-                                                       ▼
-                                                  (:Package) ── HAS_VULNERABILITY ──► (:CVE)
-```
+
+`Package` points to itself — that self-reference is the whole point of the
+model: `DEPENDS_ON` is walked `*1..6` hops deep in the blast-radius query, so
+a single node label with a recursive relationship is what makes the traversal
+arbitrary-depth instead of a fixed 2- or 3-level join.
 
 **Nodes**
 | Label       | Properties                              |
@@ -60,9 +66,9 @@ not the other way around.
 **Relationships**
 | Type                | Direction                          | Properties |
 |---------------------|-------------------------------------|------------|
-| `DEPENDS_ON`        | `Package → Package`                 | `range`    |
-| `HAS_VULNERABILITY` | `Package → CVE`                     | —          |
-| `OWNS`               | `Team → Package`                    | —          |
+| `DEPENDS_ON`         | `Package → Package`                | `range`    |
+| `HAS_VULNERABILITY`  | `Package → CVE`                    | —          |
+| `OWNS`               | `Team → Package`                   | —          |
 
 Five layers deep in the seed data: **services** (owned by teams) → **internal
 libraries** → **OSS frameworks** → **utilities** → **low-level transitive
@@ -72,23 +78,50 @@ analysis non-trivial and worth a real traversal.
 
 ---
 
-## Project structure
+## Architecture
 
 ```
 blast-radius/
 ├── server/
-│   ├── index.js       # Express app, API routes, graceful DB-down handling
-│   ├── db.js           # CognoDB driver setup (official neo4j-driver over Bolt)
-│   └── queries.js      # Every Cypher statement, all parameterised
+│   ├── index.js       # Express app: HTTP routes only, no Cypher here
+│   ├── db.js           # CognoDB connection: driver setup, health check, retry
+│   └── queries.js      # Every Cypher statement, all parameterised, one function each
 ├── scripts/
-│   └── seed.js         # Loads the synthetic dependency graph
+│   └── seed.js         # Loads the synthetic dependency graph (idempotent — wipes first)
 ├── public/
 │   ├── index.html
 │   ├── style.css
-│   └── app.js           # vis-network graph + two side panels, no build step
-├── .env.example
+│   ├── graph.js         # hand-rolled force-directed canvas renderer, zero dependencies
+│   └── app.js           # data fetching, form handling, UI state — no Cypher, no driver
+├── .env.example         # committed — documents required config, holds no real secrets
 └── package.json
 ```
+
+**Layering.** `db.js` owns the connection and never appears outside itself except
+through `queries.js`. `queries.js` owns every Cypher statement and knows nothing
+about HTTP. `index.js` owns routes and never writes raw Cypher inline. The frontend
+only ever talks to `/api/*` — it has no knowledge of Bolt, Cypher, or the driver at
+all. Each layer can change without the others noticing.
+
+**Configuration.** All connection details (`COGNODB_URI`, `COGNODB_USER`,
+`COGNODB_PASSWORD`) and `PORT` come from environment variables via `dotenv` —
+nothing is hardcoded. `.env` is gitignored; `.env.example` is committed as the
+template.
+
+**Error handling.** `db.js` verifies connectivity once at startup rather than
+failing on the first request, and retries in the background every 10s if the
+instance isn't reachable yet. Every API route is wrapped in a single `withDb()`
+helper in `index.js`, so a database outage returns one consistent `503` with a
+clear message instead of an unhandled exception or a raw stack trace leaking to
+the client. The frontend mirrors this: a persistent banner appears when the API
+reports the DB is down, and clears itself automatically once it recovers — no
+silent failures, no stuck loading spinners.
+
+**Write path.** The app is read-only except for one endpoint,
+`POST /api/cves` ("Report CVE" tab) — see below. It's isolated to
+`createVulnerability()` in `queries.js` and validates both that the target
+package exists and the CVE id is unused before writing, so failures surface as
+a clear 400 with a message rather than a raw constraint error.
 
 ---
 
@@ -106,11 +139,8 @@ blast-radius/
 
 ### 2. Configure the app
 
-```bash
-cp .env.example .env
-```
-
-Fill in `.env`:
+Copy the template and fill in your values (Windows: `copy .env.example .env`;
+macOS/Linux: `cp .env.example .env`):
 
 ```
 COGNODB_URI=bolt+s://<instance-id>.databases.cognodb.cloud
@@ -136,6 +166,32 @@ instance is reachable.
 
 ---
 
+## For reviewers — testing against live data
+
+This deployment stays connected to a **live CognoDB instance** for the review
+window — nothing in the hosted demo is precomputed or mocked. The CVE feed,
+blast-radius results, and graph all reflect the current state of the database
+on every request.
+
+To see that live-ness directly rather than take it on faith:
+
+1. Open the [live demo](#) and go to **Report CVE**.
+2. Attach a new CVE to `lodash-utils` (a widely-depended-on package — good for
+   a visible effect) with any severity and description.
+3. Submit — the app writes to CognoDB via a parameterised `CREATE`, then
+   reloads the CVE feed and graph and jumps straight to the new entry's blast
+   radius. The updated exposure count and dependency chain are computed by
+   the same traversal query as everything else, on that request, not cached.
+4. The **Path finder** tab (`shortestPath()` between any two package names) and
+   the **search box** (autocomplete over `Package.name`) are also live queries
+   worth trying directly — e.g. `checkout-api` → `minimist-lite`.
+
+No credentials are needed to do any of this — it's all exposed through the UI.
+Repository access has been shared separately if the source itself needs review
+without cloning.
+
+---
+
 ## The queries, explained
 
 All queries live in `server/queries.js` and run through the official
@@ -156,8 +212,38 @@ All queries live in `server/queries.js` and run through the official
   for a single package (search result / graph-click detail).
 - **`graphSnapshot`** — bounded edge list for the visualization, plus which
   nodes carry a CVE (and at what severity) for coloring.
+- **`createVulnerability`** — the one write path; see below.
+
+### Report a vulnerability (the one write path)
+
+`POST /api/cves` ("Report CVE" tab) attaches a new `CVE` node to an existing
+package:
+
+```cypher
+MATCH (p:Package {name: $packageName})
+CREATE (c:CVE {id: $cveId, severity: $severity, description: $description})
+CREATE (p)-[:HAS_VULNERABILITY]->(c)
+```
+
+Before writing, it checks (in separate parameterised queries) that the CVE id
+isn't already in use and that the target package exists, so the form gets a
+clear 400 with a message instead of a raw Cypher failure. This exists mainly
+to demonstrate that the blast radius isn't precomputed: attach a CVE to a
+deep, widely-depended-on package and the exposure count changes on the very
+next read.
 
 ---
+
+## Why no graph-visualization library?
+
+The dependency graph view (`public/graph.js`) is a small hand-rolled
+force-directed layout on `<canvas>` — no `vis-network`, no D3, no CDN script
+tag. This was a deliberate choice, not an oversight: third-party CDN scripts
+get silently blocked by tracking-prevention features in some browsers (Edge's
+"Tracking Prevention," for one), which would leave the graph panel blank for
+some fraction of reviewers with no clear error in the UI. Owning the ~250 lines
+of physics and rendering removes that failure mode entirely and keeps the app
+deployable with zero external runtime dependencies.
 
 ## Design notes
 
@@ -173,14 +259,63 @@ data to be scanned and copied, not prose.
 ## Deployment
 
 The app is a single Express server serving both the API and the static
-frontend, so it deploys anywhere that runs Node — Render, Railway, Fly.io, or
-a small VM all work with no changes beyond setting the three `COGNODB_*`
-environment variables.
+frontend, so it deploys anywhere that runs Node with no code changes. Steps
+for [Render](https://render.com) (free tier, works the same on Railway):
 
-- **Live demo:** _add your hosted URL here_
-- **Screen recording:** _add your recording link here_
+1. Push this repo to GitHub.
+2. On Render: **New → Web Service** → connect the repo.
+3. Build command: `npm install`. Start command: `npm start`.
+4. Under **Environment**, add `COGNODB_URI`, `COGNODB_USER`, `COGNODB_PASSWORD`
+   (Render injects its own `PORT` — the app already reads `process.env.PORT`
+   with a local fallback, so no change needed there).
+5. Deploy. The seed script only needs to be run once, from anywhere with
+   network access to your CognoDB instance (e.g. locally, pointed at the cloud
+   URI) — it doesn't need to run on the host itself, since the data lives in
+   CognoDB, not on the server.
+
+---
+
+## Trade-offs / what I'd change with more time
+
+Being upfront about the corners cut for a 48-hour scope:
+
+- **No automated tests.** Given more time I'd add integration tests against a
+  disposable CognoDB instance for each `queries.js` function, and a couple of
+  end-to-end tests for the write path's validation branches.
+- **Logging is just `console.log`/`console.error`.** Fine for a demo; a real
+  deployment would want structured logging and request tracing.
+- **The write endpoint has no auth or rate limiting.** Acceptable for a
+  reviewable demo where the "attacker" is a curious grader, not for anything
+  actually public.
+- **`graph.js`'s physics and rendering are one class.** Splitting simulation
+  from rendering would make it easier to unit-test the layout math
+  independently of canvas drawing.
 
 ## Screenshots
 
-_Add screenshots of the CVE feed, the graph view mid-pulse, and the package
-detail panel here before submitting._
+<!-- _Add screenshots of the CVE feed, the graph view mid-pulse, and the package
+detail panel here before submitting._ -->
+
+- CVE feed — showing the default landing view, severity dots and exposed counts visible
+
+![CVE Feed](docs\screenshots\CVEfeed.png)
+
+- Blast radius mid-pulse — showing a CVE selected, graph showing the amber propagation, right panel showing the hop-by-hop exposed list with owning teams
+
+![Blast radius mid-pulse](docs\screenshots\Blastradiusmid-pulse.png)
+
+- Package detail panel — from clicking a node or searching, showing deps/dependents/CVEs
+
+![PackageDetailPanel](docs\screenshots\PackageDetailPanel.png)
+
+- Path finder result — showing a shortest-path chain rendered
+
+![PathFinderResult](docs\screenshots\PathFinderResult.png)
+
+- Report CVE — showing the write path and your error handling during adding a new CVE landing
+
+![alt text](docs\screenshots\ReportCVE1.png)
+![alt text](docs\screenshots\ReportCVE2.png)
+![alt text](docs\screenshots\CVE1.png)
+![alt text](docs\screenshots\CVE2.png)
+![alt text](docs\screenshots\CVE3.png)
