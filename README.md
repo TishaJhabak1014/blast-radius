@@ -290,32 +290,40 @@ Being upfront about the corners cut for a 48-hour scope:
 - **`graph.js`'s physics and rendering are one class.** Splitting simulation
   from rendering would make it easier to unit-test the layout math
   independently of canvas drawing.
+
 ## Screenshots
 
-- CVE feed — showing the default landing view, severity dots and exposed counts visible
+- **CVE feed** — severity-ranked list with live exposure counts per CVE
 
-![CVE Feed](./docs/screenshots/CVEfeed.png)
+  ![CVE Feed](./docs/screenshots/CVEfeed.png)
 
-- Blast radius mid-pulse — showing a CVE selected, graph showing the amber propagation, right panel showing the hop-by-hop exposed list with owning teams
+- **Blast radius, mid-pulse** — `lodash-utils` selected, showing the amber propagation and the full hop-by-hop exposed list with owning teams
 
-![Blast radius mid-pulse](./docs/screenshots/Blastradiusmid-pulse.png)
+  ![Blast radius mid-pulse](./docs/screenshots/Blastradiusmid-pulse.png)
 
-- Package detail panel — from clicking a node or searching, showing deps/dependents/CVEs
+- **Package detail panel** — dependencies, dependents, and CVEs for a single package
 
-![Package Detail Panel](./docs/screenshots/PackageDetailPanel.png)
+  ![Package Detail Panel](./docs/screenshots/PackageDetailPanel.png)
 
-- Path finder result — showing a shortest-path chain rendered
+- **Path finder** — shortest dependency chain between `checkout-api` and `minimist-lite` (4 hops, correctly the minimum possible given the seed graph's layering)
 
-![Path Finder Result](./docs/screenshots/PathfinderResult.png)
+  ![Path Finder Result](./docs/screenshots/PathfinderResult.png)
 
-- Report CVE — showing the write path and error handling during adding a new CVE
+<!-- - **Blast radius — zero exposure (expected)** — `checkout-api` is a top-level service that nothing else in the graph depends on, so 0 exposed here is the traversal correctly returning empty, not a broken query
 
-![Report CVE 1](./docs/screenshots/ReportCVE1.png)
+  ![Zero exposure state](docs/screenshots/zero-exposure.png) -->
 
-![Report CVE 2](./docs/screenshots/ReportCVE2.png)
+- **Report CVE — live update** — attaching a new CVE to `lodash-utils` and watching the exposure count and blast radius recompute immediately against the live database
 
-![CVE 1](./docs/screenshots/CVE1.png)
+  ![Report CVE 1](./docs/screenshots/ReportCVE1.png)
 
-![CVE 2](./docs/screenshots/CVE2.png)
+  ![Report CVE 2](./docs/screenshots/ReportCVE2.png)
 
-![CVE 3](./docs/screenshots/CVE3.png)
+
+- **Report CVE — validation** — duplicate CVE ID, nonexistent-package errors and incomplete form submission, handled server-side before any write touches the graph
+
+  ![CVE 1](./docs/screenshots/CVE1.png)
+
+  ![CVE 2](./docs/screenshots/CVE2.png)
+
+  ![CVE 3](./docs/screenshots/CVE3.png)
