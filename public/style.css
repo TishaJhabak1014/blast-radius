@@ -258,15 +258,20 @@ code {
 --------------------------------------------------------------------- */
 .path-form { display: flex; flex-direction: column; gap: 6px; }
 .field-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); margin-top: 6px; }
-.path-form input {
+.path-form input, .path-form select, .path-form textarea {
   background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 8px 10px;
   font-size: 13px;
   font-family: var(--font-mono);
+  color: var(--text);
+  resize: vertical;
 }
-.path-form input:focus { border-color: var(--accent); }
+
+.path-form input::placeholder, .path-form textarea::placeholder { color: var(--text-faint); }
+.path-form select { color-scheme: dark; }
+.path-form input:focus, .path-form select:focus, .path-form textarea:focus { border-color: var(--accent); }
 .btn-primary {
   margin-top: 14px;
   background: var(--accent);
