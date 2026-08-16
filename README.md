@@ -2,13 +2,13 @@
 
 **A dependency & vulnerability blast-radius explorer, backed by [CognoDB](https://console.cognodb.com).**
 
-Given a CVE, answer the question every security team eventually has to answer under
+Given a CVE (a publicly cataloged security vulnerability), answer the question every security team eventually has to answer under
 time pressure: *"every service that ships this vulnerable package, directly or
 transitively, and who owns each one."* Blast Radius turns that into a two-click
 lookup instead of a spreadsheet exercise.
 
-**Live demo:** _add your hosted URL here_
-**Screen recording:** _add your recording link here_
+**Live demo:** https://blast-radius-uxla.onrender.com/
+**Screen recording:** https://app.supademo.com/video/cmsv8qm9n01k2qma8ckaql325
 
 ---
 
@@ -22,9 +22,7 @@ four, five layers down through shared internal libraries and open-source utiliti
 In a relational schema, that means either:
 - a fixed number of self-joins (`deps JOIN deps AS d2 JOIN deps AS d3 ...`), which
   silently misses anything deeper than however many joins you wrote, or
-- a recursive CTE, which works but has to be re-derived per query, doesn't scale
-  well to "shortest path" or "all paths" variants, and reads nothing like the
-  relationship it's modeling.
+- a recursive CTE, which works but makes variable-depth traversal and shortest/all-path queries considerably more cumbersome to express and maintain.
 
 In Cypher, the same question is one pattern:
 
@@ -93,6 +91,8 @@ blast-radius/
 │   ├── style.css
 │   ├── graph.js         # hand-rolled force-directed canvas renderer, zero dependencies
 │   └── app.js           # data fetching, form handling, UI state — no Cypher, no driver
+├── docs/
+│   └── screenshots/      # PNGs referenced by the Screenshots section below
 ├── .env.example         # committed — documents required config, holds no real secrets
 └── package.json
 ```
@@ -175,7 +175,7 @@ on every request.
 
 To see that live-ness directly rather than take it on faith:
 
-1. Open the [live demo](#) and go to **Report CVE**.
+1. Open the [live demo](https://blast-radius-uxla.onrender.com/) and go to **Report CVE**.
 2. Attach a new CVE to `lodash-utils` (a widely-depended-on package — good for
    a visible effect) with any severity and description.
 3. Submit — the app writes to CognoDB via a parameterised `CREATE`, then
@@ -187,8 +187,8 @@ To see that live-ness directly rather than take it on faith:
    worth trying directly — e.g. `checkout-api` → `minimist-lite`.
 
 No credentials are needed to do any of this — it's all exposed through the UI.
-Repository access has been shared separately if the source itself needs review
-without cloning.
+The repository is public, so the source is browsable on GitHub directly with
+no access request needed.
 
 ---
 
@@ -309,16 +309,11 @@ Being upfront about the corners cut for a 48-hour scope:
 
   ![Path Finder Result](./docs/screenshots/PathfinderResult.png)
 
-<!-- - **Blast radius — zero exposure (expected)** — `checkout-api` is a top-level service that nothing else in the graph depends on, so 0 exposed here is the traversal correctly returning empty, not a broken query
-
-  ![Zero exposure state](docs/screenshots/zero-exposure.png) -->
-
 - **Report CVE — live update** — attaching a new CVE to `lodash-utils` and watching the exposure count and blast radius recompute immediately against the live database
 
   ![Report CVE 1](./docs/screenshots/ReportCVE1.png)
 
   ![Report CVE 2](./docs/screenshots/ReportCVE2.png)
-
 
 - **Report CVE — validation** — duplicate CVE ID, nonexistent-package errors and incomplete form submission, handled server-side before any write touches the graph
 
